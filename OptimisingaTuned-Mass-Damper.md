@@ -1,240 +1,133 @@
-# Optimising a Tuned-Mass-Damper (TMD) for a Pedestrian Suspension Bridge Deck
+# Optimising a tuned-mass damper for a pedestrian bridge
 
-When several people walk in step, the horizontal forcing is nearly sinusoidal at $\approx 1.6\,\text{–}\,2.2\ \text{Hz}$ (the cadence of human walking). If the bridge’s first lateral natural frequency sits in this band, resonance can produce deck accelerations that feel unsafe or even cause panic [Millennium Bridge,London,2000](https://www.youtube.com/watch?v=g37pKBl3DfE).
+[Course home](README.md) · [Run in Colab](https://colab.research.google.com/github/ph7klw76/computational_thinking_in_physics/blob/main/tmd/bridge.ipynb) · [Teaching slides](tmd/bridge-slides.pdf) · [Worked solution](tmd/README.md) · [Python source](tmd/bridge.py)
 
-A a smaller “parasitic” mass connected to the deck by a spring and dashpot that absorbs energy near resonance and returns it as heat. Choosing its parameters (mass ratio, stiffness, damping) is a textbook application of forced, damped, coupled oscillations and normal-mode theory.
+## Can an extra mass make a bridge move less?
 
-Light steel footbridges often have a first lateral natural frequency close to the cadence of walking crowds ($\approx 1.6\,\text{–}\,2.2\ \text{Hz}$). Synchronised pedestrians can excite a sinusoidal horizontal force that makes the deck vibrate uncomfortably. A Tuned-Mass Damper (TMD), a small secondary mass connected by a spring-dashpot, re-distributes the vibratory energy and keeps accelerations within the ISO 10137 lateral comfort limit of:
-$0.2\ \text{m}\ \text{s}^{-2}$ (RMS)
+Imagine a crowd walking in step. Each step gives the deck a small vertical push. If the pushes arrive at the right point in each cycle, they can build up a large oscillation. An engineer proposes hanging a 1,000 kg mass beneath a bridge whose first vertical mode has a modal mass of 20,000 kg.
 
-RMS here stands for root-mean-square, a statistical measure of the magnitude of a varying quantity. In our vibration context, we use it to quantify the “average” acceleration level of the deck over a period of time, regardless of sign (upward or downward).
+**Predict before you play.** At the bridge's original resonance, which will move farther, the deck or the suspended mass? Will the attachment help at *every* walking frequency?
 
-Concretely, if $a(t)$ is the instantaneous vertical acceleration of the deck, then over a time window $[t_1,\, t_2]$ the RMS acceleration is defined as:
+![Slow-motion comparison of the bare deck and a deck with a suspended mass. Both respond to a 2 Hz vertical force. The suspended mass moves farther than the fitted deck.](tmd/motion.gif)
 
-$$
-a_{\text{RMS}} = \sqrt{ \frac{1}{t_2 - t_1} \int_{t_1}^{t_2} [a(t)]^2 \, dt }
-$$
+The two decks share a displacement scale. The animation stretches one steady cycle from 0.5 s to 3 s. The spring symbol represents the spring and dashpot together. In the [interactive notebook](tmd/bridge.ipynb), change the drive from 2.000 to 1.795 Hz. Compare **both decks at the same frequency**.
 
-Unlike a simple arithmetic mean, RMS accounts for both positive and negative swings by squaring, so it measures the energy content of the vibration.
+The spring transfers energy between the deck and absorber. The dashpot dissipates energy when they move at different velocities. If the two velocities coincide, the dashpot dissipates no power at that instant. The power loss is $c_t(\dot y_2-\dot y_1)^2$.
 
-It gives a single scalar “equivalent” acceleration level that you can compare directly against comfort or serviceability thresholds.
+[Example of an installed damper](https://github.com/user-attachments/assets/aa4f75b9-a018-4e49-bcaf-525128290555) · [Tuned-mass damper video](https://www.youtube.com/watch?v=vLaFAKnaRJU) · [Millennium Bridge footage](https://www.youtube.com/watch?v=g37pKBl3DfE)
 
-# Vibration Model of the Bridge
+The Millennium Bridge footage illustrates lateral motion. This exercise models a prescribed **vertical** load. The parameters are teaching inputs. A real serviceability assessment also needs a site-specific loading model, other modes, travel limits and an appropriate comfort criterion.
 
-## Single-Degree-of-Freedom Approximation
+## 1. Define the model
 
-Before adding a TMD, we model the bridge’s fundamental vertical mode as a single-degree-of-freedom (SDOF) system:
+Take downward displacements from static equilibrium as positive. Both $y_1$ (deck) and $y_2$ (absorber) are measured in metres relative to the ground. The absorber stroke is the relative displacement $y_2-y_1$. Assume linear springs, viscous damping, a stationary support, small motion and one retained bridge mode. Gravity is balanced at equilibrium.
 
-![image](https://github.com/user-attachments/assets/d0d85ba0-6094-406b-ad8d-d66e2787ce3a)
+| Quantity | Symbol | Assigned value |
+|---|---|---|
+| Deck modal mass | $M$ | 20,000 kg |
+| Deck natural frequency | $f_n$ | 2.0 Hz |
+| Deck damping ratio | $\zeta_M$ | 0.02 |
+| Peak modal force | $F_0$ | 30,000 N |
+| Mass ratio | $r=m/M$ | 0 to 0.10 in steps of 0.01 |
+| Tuning ratio | $q=f_t/f_n$ | 1.00 |
+| Absorber damping ratio | $\zeta_t$ | 0.10 |
 
-$$
-m\ddot{y}_1 + c\dot{y}_1 + ky_1 = F(t)
-$$
-
-- $y_1(t)$: vertical displacement of the bridge (positive downward)  
-- $m$: modal mass (kg)  
-- $k$: modal stiffness (N/m)  
-- $c$: inherent damping (N·s/m), with damping ratio
+Convert hertz to radians per second before computing spring stiffnesses (N/m) and damping coefficients (N·s/m).
 
 $$
-\zeta = \frac{c}{2m\omega_n}
+\omega_0=2\pi f_n,\qquad k=M\omega_0^2,\qquad c=2\zeta_M M\omega_0
 $$
 
-- $F(t)$: external force (pedestrians, wind), positive downward  
-- $\omega_n = \sqrt{\frac{k}{m}}$: natural frequency (rad/s)
-
-Equation (1) follows directly from summing forces on mass $m$: inertial force $m\ddot{y}_1$, damping $c\dot{y}_1$, and spring $ky_1$, balanced by $F(t)$.
-
-
-## Two-Degree-of-Freedom Model with TMD
-
-We introduce a secondary mass $m_d$ (the TMD) that can move vertically relative to the ground. Define:
-
-- $y_1(t)$: vertical displacement of the primary (bridge) mass $m$  
-- $y_2(t)$: vertical displacement of the secondary (TMD) mass $m_d$
-
-Both displacements are measured positive downward from their static equilibrium positions.
-
-![image](https://github.com/user-attachments/assets/a05b043a-c869-40ca-a44b-969a3b2f1006)
-
-For mass $m$, the forces in the vertical direction are:
-
-- Spring $k$ to ground: $-k y_1$  
-- Damper $c$ to ground: $-c \dot{y}_1$  
-- TMD spring $k_d$ between $m$ and $m_d$: force on $m$ is $-k_d (y_1 - y_2)$  
-- TMD damper $c_d$ between $m$ and $m_d$: force on $m$ is $-c_d (\dot{y}_1 - \dot{y}_2)$  
-- External force: $+F(t)$
-
-Summing these and equating to $m \ddot{y}_1$ gives:
-
 $$
-m\ddot{y}_1 + c\dot{y}_1 + ky_1 + c_d(\dot{y}_1 - \dot{y}_2) + k_d(y_1 - y_2) = F(t)
+m=rM,\qquad \omega_t=q\omega_0,\qquad k_t=m\omega_t^2,\qquad c_t=2\zeta_t m\omega_t
 $$
 
-For mass $m_d$, the only vertical forces are from the TMD elements:
+The forcing is $F(t)=F_0\cos(\Omega t)$ with $\Omega=2\pi f$. Only the deck is driven.
 
-- Spring $k_d$: $-k_d (y_2 - y_1)$  
-- Damper $c_d$: $-c_d (\dot{y}_2 - \dot{y}_1)$
+## 2. Draw the forces
 
-No direct external excitation acts on $m_d$, so:
+Compare the original diagrams for the [bare bridge](https://github.com/user-attachments/assets/d0d85ba0-6094-406b-ad8d-d66e2787ce3a) and the [coupled system](https://github.com/user-attachments/assets/a05b043a-c869-40ca-a44b-969a3b2f1006). In this exercise the deck mass is always uppercase M and the suspended mass is lowercase m.
 
-$$
-m_d\ddot{y}_2 + c_d(\dot{y}_2 - \dot{y}_1) + k_d(y_2 - y_1) = 0                       
-$$
-
-
-example of tuned-mass damper under a bridge
-
-![image](https://github.com/user-attachments/assets/aa4f75b9-a018-4e49-bcaf-525128290555)
-
-
-To understand more about tuned-mass damper click [here](https://www.youtube.com/watch?v=vLaFAKnaRJU)
-## Compact Matrix Form
-
-We collectthe last 2 equations  into a matrix equation. Let
-
-![image](https://github.com/user-attachments/assets/bfd6bf71-2a01-48e2-9ca3-120dcfd79fae)
-
-
-and external force vector ![image](https://github.com/user-attachments/assets/d53dad4b-528f-4de2-bff0-0ecea25e2507)
-Then,
-
-![image](https://github.com/user-attachments/assets/d22e484e-1a04-46a7-8bf4-713f43982629)
-
-This succinct form highlights the coupling between the two masses via off-diagonal terms in $C$ and $K$.
-
-## Harmonic Response and Transfer Function
-
-Assume sinusoidal excitation $F(t) = F_0 e^{i\omega t}$ and seek steady-state $y(t) = Y e^{i\omega t}$. Substitution into (4) yields:
-
-![image](https://github.com/user-attachments/assets/fa802e67-3b30-48bd-8ee6-7b63b3a51109)
-
-
-The frequency-response function from force to primary displacement is:
-
-![image](https://github.com/user-attachments/assets/0c966b3c-03f2-41b4-b473-e38401ff5258)
-
-Where $(\cdot)_{1,1}$ denotes the top-left entry of the inverse matrix. Plotting $|H(\omega)|$ reveals how the TMD splits and lowers the resonance peak.
-
-## Optimum Tuning: Den Hartog’s Equal-Peak Method
-
-Define the primary natural frequency
+Without the attachment, the deck obeys
 
 $$
-\omega_n = \sqrt{\frac{k}{m}}
+M\ddot y_1+c\dot y_1+ky_1=F(t).
 $$
 
-and the TMD’s uncoupled frequency
+With the attachment, the same spring and dashpot act on the two masses in opposite directions.
 
 $$
-\omega_d = \sqrt{\frac{k_d}{m_d}}.
+M\ddot y_1+c\dot y_1+ky_1+c_t(\dot y_1-\dot y_2)+k_t(y_1-y_2)=F(t)
 $$
 
-Let the mass ratio be
-
 $$
-\mu = \frac{m_d}{m} \quad (\mu \ll 1\ \text{typical}).
+m\ddot y_2+c_t(\dot y_2-\dot y_1)+k_t(y_2-y_1)=0.
 $$
 
-If we choose
+**Check the signs.** Add the two equations. All internal forces should cancel. Why would attaching the absorber dashpot directly to the ground change this test?
+
+For $r>0$, write $\mathbf y=(y_1,y_2)^T$ and collect the coefficients.
 
 $$
-r = \frac{\omega_d}{\omega_n}, \quad
-\zeta_d = \frac{c_d}{2 m_d \omega_d},
+\mathbf M=\begin{bmatrix}M&0\\0&m\end{bmatrix},\qquad
+\mathbf C=\begin{bmatrix}c+c_t&-c_t\\-c_t&c_t\end{bmatrix},\qquad
+\mathbf K=\begin{bmatrix}k+k_t&-k_t\\-k_t&k_t\end{bmatrix}
 $$
 
-then Den Hartog showed that the equal-peak (minimum-peak) tuning occurs at:
-
 $$
-r_{\text{opt}} = \frac{1}{1 + \mu}, \quad
-\zeta_{d,\text{opt}} = \frac{3\mu}{8(1 + \mu)}. 
+\mathbf M\ddot{\mathbf y}+\mathbf C\dot{\mathbf y}+\mathbf K\mathbf y
+=\begin{bmatrix}F(t)\\0\end{bmatrix}.
 $$
 
-With these, the two resonance peaks in $|H(\omega)|$ are equal and as small as possible.
+At $r=0$, use the bare deck equation. Keeping an empty second coordinate would make the mass matrix singular.
 
-# Problem Statement
+## 3. Complete the three investigations
 
-You are asked to evaluate the effectiveness of a tuned-mass damper (TMD) for the first vertical mode of a lightweight pedestrian bridge.  
-Use the following data and complete the three analysis tasks described.
+### A. How does added mass split the modes?
 
----
-
-## Bridge (Primary System)
-
-| Symbol | Meaning                    | Value            |
-|--------|----------------------------|------------------|
-| $M$    | first-mode (deck) modal mass | $2.0 \times 10^4$ kg |
-| $f_n$  | undamped natural frequency | 2.0 Hz           |
-| $\zeta_M$ | structural damping ratio    | 2%               |
-
-Compute:
+Set damping and forcing to zero. Substitute $\mathbf y=\mathbf v e^{i\omega t}$ to obtain the generalised eigenproblem
 
 $$
-\omega_0 = 2\pi f_n, \quad
-k = \omega_0^2 M, \quad
-c = 2\zeta_M \sqrt{kM}
+\mathbf K\mathbf v=\omega^2\mathbf M\mathbf v.
 $$
 
----
+Report the bare frequency separately, then print ten rows for 1% through 10% added mass. Give the higher and lower frequencies in Hz. Plot both branches. Which mode has opposite signs in its two eigenvector components?
 
-## Tuned-Mass Damper (Secondary System)
+### B. Where is the largest forced displacement?
 
-| Symbol | Meaning                 | Value / Rule |
-|--------|-------------------------|--------------|
-| $m$    | TMD mass                | $m = rM$, with the mass ratio $r$ varied from 0% to 10% in 1% steps |
-| $k_t$  | TMD spring stiffness    | $k_t = \omega_0^2 m$ (i.e. the TMD is tuned exactly to the bridge frequency) |
-| $\zeta_t$ | TMD damping ratio       | 10%          |
-| $c_t$  |                          | $c_t = 2 \zeta_t m \omega_0$ |
-
----
-
-## External Excitation
-
-The bridge deck is subjected to a stationary crowd-induced harmonic load:
+Use the 5% design with its prescribed damping. Solve for the complex steady displacement **per newton** at each of 601 frequencies from 0.500 through 3.500 Hz, including both endpoints, in steps of 0.005 Hz.
 
 $$
-F(t) = F_0 \cos(\Omega_0 t), \quad F_0 = 3.0 \times 10^4\ \text{N}, \quad \Omega_0 = \omega_0
+(\mathbf K+i\Omega\mathbf C-\Omega^2\mathbf M)
+\begin{bmatrix}H_1\\H_2\end{bmatrix}
+=\begin{bmatrix}1\\0\end{bmatrix}.
 $$
 
----
+Report the sampled peak frequency and $|H_1|$ in m/N. Multiply by $F_0$ to obtain the displacement amplitude in metres. Explain why an undamped eigenfrequency and a damped response maximum can differ.
 
-## Tasks to Perform
+### C. Does the time simulation agree?
 
-### 1. Mode-Splitting Study
+Keep the same 5% design. Set $f=f_n=2$ Hz and start both masses from rest at equilibrium. Integrate from 0 to 60 s. Calculate deck acceleration from the force balance and evaluate its root mean square over the final 20 s.
 
-For each mass ratio $r = 0,\ 0.01,\ \dots,\ 0.10$:
+$$
+a_{\mathrm{RMS}}=\sqrt{\frac{1}{20}\int_{40}^{60}\ddot y_1(t)^2\,dt}.
+$$
 
-- Form the $2 \times 2$ mass and stiffness matrices of the coupled bridge–TMD system.
-- Calculate the two undamped natural frequencies $f_1,\ f_2$.
-- Print a table showing $r$, the higher of $\{f_1, f_2\}$ and the lower of $\{f_1, f_2\}$.
+The interval contains 40 complete cycles. Compare with the steady harmonic prediction $\Omega^2 F_0|H_1|/\sqrt{2}$ **at 2 Hz**. Why would using the peak from part B give a different answer?
 
----
+## 4. Choose a design objective
 
-### 2. Frequency-Response Peak
+Keep $r=0.05$. Vary $q$ from 0.85 to 1.10 and $\zeta_t$ from 0.01 to 0.30. Minimise the largest sampled $|H_1|$ across the band in part B. Recheck the candidate with a 0.0005 Hz grid.
 
-Keeping $r = 5\%$ (the design choice), evaluate the complex frequency-response function:
+For comparison, the classical Den Hartog starting values for force excitation and an **undamped** primary oscillator are
 
-![image](https://github.com/user-attachments/assets/d7149236-917d-4383-9c2d-0d9f52d8a145)
+$$
+q_{\mathrm{DH}}=\frac{1}{1+r},\qquad
+\zeta_{t,\mathrm{DH}}=\sqrt{\frac{3r}{8(1+r)}}.
+$$
 
-- Evaluate on a uniform grid $f = 0.5$ Hz to $3.5$ Hz in $0.005$ Hz steps.
-- Report the forcing frequency at which $|H|$ attains its maximum and the corresponding magnitude.
+The deck in this exercise has 2% damping. Use its actual response to evaluate the design. [Reference on classical tuning conventions, Table 3.3](https://aisberg.unibg.it/retrieve/e40f7b8b-9b9e-afca-e053-6605fe0aeaf2/DT_Salvi_Jonathan_2014.pdf#page=48)
 
----
+**Submit** your mode table, response plot, RMS calculation and a short recommendation. Would you choose the same design for a crowd that always walks at 2 Hz and a crowd with variable cadence? Consider a maximum one-sided absorber travel of 150 mm. Report what your model can establish and what you would need to measure.
 
-### 3. Time-Domain Verification
-
-With $r = 5\%$ and the same external load:
-
-- Integrate the coupled ODEs for $0 \le t \le 60$ s using zero initial conditions.
-- Return the root-mean-square (RMS) deck acceleration $\left\langle \ddot{y}_1^2 \right\rangle$ evaluated over the last 20 s of the record ($40 \le t \le 60$ s).
-
----
-
-## Expected Numerical Outputs
-
-A correctly implemented solution should print, in order:
-
-1. A ten-row table of the split natural frequencies versus mass ratio.  
-2. The frequency and magnitude of the peak deck displacement FRF.  
-3. The RMS deck acceleration in $\text{m/s}^2$ for the final 20 s of the simulation.
-
+[Check your reasoning and numerical answers](tmd/README.md)
